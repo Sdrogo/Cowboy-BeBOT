@@ -14,7 +14,10 @@ import {
 import {
   absorb,
   addPlanned,
+  betLost,
   boostDie,
+  canBet,
+  placeBet,
   canAbsorb,
   canAddPlanned,
   canBoost,
@@ -187,6 +190,11 @@ function intro(p: PendingProva, c: Character, game: Game): string {
             : `-# Aggiustatutto: il nuovo dado (${retried.retry}) non viene tenuto.`,
       );
     }
+    if (r.input.bet) {
+      lines.push(
+        `-# Scommessa su «${r.input.bet}»: tiro rifatto con +1 dado. ${betLost(r) ? 'Mancano i due successi: ferita grave sul tratto fino a fine Session.' : 'Due successi: il tratto è salvo.'}`,
+      );
+    }
     const planned = r.dice.find((d) => d.fromPlan);
     if (planned) lines.push(`-# Piani a Lungo Termine: aggiunto il dado messo da parte (${planned.value}).`);
     if (p.solo) lines.push(`-# Assolo di ${p.solo.name}: +1 successo da spendere.`);
@@ -240,7 +248,14 @@ function rollRows(p: PendingProva, c: Character, rule: CartridgeRule): Row[] {
     );
   }
   buttons.push(new ButtonBuilder().setCustomId(cid(p, 'done')).setLabel('Conferma e spendi').setStyle(ButtonStyle.Success));
-  const second = [soloButton(p)];
+  const second = [
+    soloButton(p),
+    new ButtonBuilder()
+      .setCustomId(cid(p, 'bet'))
+      .setLabel(r.input.bet ? 'Scommesso' : 'Scommetti un tratto (+1 dado, si ritira)')
+      .setStyle(ButtonStyle.Danger)
+      .setDisabled(!canBet(r) || c.traits.every((t) => t.wound !== 0)),
+  ];
   // Piani a Lungo Termine (p. 71): metti da parte un dado, o aggiungi quello già conservato.
   if (r.input.groove === 'piani-a-lungo-termine') {
     second.push(
@@ -298,6 +313,18 @@ function rollRows(p: PendingProva, c: Character, rule: CartridgeRule): Row[] {
         r.dice.flatMap((d, k) =>
           d.kept && !d.aside && (!boost || (d.value >= 2 && d.value <= 5)) ? [{ label: `Dado ${k + 1}: ${d.value}`, value: String(k) }] : [],
         ),
+      );
+    rows.push(new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(menu));
+  }
+  if (p.choosingBet) {
+    const menu = new StringSelectMenuBuilder()
+      .setCustomId(cid(p, 'betsel'))
+      .setPlaceholder('Quale tratto scommetti? Se non fai due successi, ferita grave')
+      .addOptions(
+        c.traits
+          .filter((t) => t.wound === 0)
+          .slice(0, 25)
+          .map((t) => ({ label: t.name.slice(0, 100), value: t.name.slice(0, 100), description: t.slot })),
       );
     rows.push(new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(menu));
   }
@@ -406,7 +433,7 @@ function altText(r: ProvaResult, name: string): string {
 // --- Pulsanti ---
 
 /** Azioni del giocatore che ha tirato e azioni del Big Shot. */
-const PLAYER_ACTIONS = new Set(['push', 'wound', 'woundsel', 'cart', 'rit', 'plan', 'plansel', 'boost', 'boostsel', 'retry', 'retrykeep', 'retryno', 'done', 'sclock', 'sdiff']);
+const PLAYER_ACTIONS = new Set(['push', 'wound', 'woundsel', 'cart', 'rit', 'bet', 'betsel', 'plan', 'plansel', 'boost', 'boostsel', 'retry', 'retrykeep', 'retryno', 'done', 'sclock', 'sdiff']);
 const BIG_SHOT_ACTIONS = new Set(['kclock', 'kdiff', 'krisk', 'r1', 'r2']);
 
 export async function handleProvaComponent(i: ButtonInteraction | StringSelectMenuInteraction, ctx: Context): Promise<void> {
@@ -466,6 +493,22 @@ export async function handleProvaComponent(i: ButtonInteraction | StringSelectMe
           c = ctx.characters.save(setCartridges(c, c.cartridges + 1));
         }
         break;
+      case 'bet':
+        if (canBet(p.result)) p.choosingBet = true;
+        break;
+      case 'betsel': {
+        p.choosingBet = false;
+        if (!i.isStringSelectMenu() || !canBet(p.result)) break;
+        const trait = c.traits.find((t) => t.name === i.values[0]);
+        if (!trait || trait.wound !== 0) break;
+        let rolled = placeBet(p.result, trait.name);
+        // Inseguimento: ci si spinge al limite finché non si ha almeno un successo (p. 36).
+        if (p.tags.includes('INSEGUIMENTO') && rolled.successes === 0 && canPush(rolled)) rolled = push(rolled);
+        p.result = rolled;
+        // Il nuovo risultato vale in ogni caso; senza i due successi il tratto è ferito gravemente (fino a fine Session).
+        if (betLost(rolled)) c = ctx.characters.save(setWound(c, trait.name, 2));
+        break;
+      }
       case 'plan':
         if (p.result.input.groove !== 'piani-a-lungo-termine') break;
         if (c.reservedDie !== null) {
@@ -529,6 +572,7 @@ export async function handleProvaComponent(i: ButtonInteraction | StringSelectMe
       case 'done':
         p.phase = 'spesa';
         p.choosingWound = false;
+        p.choosingBet = false;
         p.choosingDie = null;
         s.successes = p.result.successes + (p.solo ? 1 : 0);
         s.shocks = p.result.shocksLeft;

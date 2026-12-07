@@ -16,6 +16,8 @@ export interface PendingProva {
   tags: string[];
   /** Il giocatore sta scegliendo quale tratto ferire. */
   choosingWound: boolean;
+  /** Il giocatore sta scegliendo il tratto da scommettere. */
+  choosingBet: boolean;
   /** Il giocatore sta scegliendo un dado: da mettere da parte (Piani a Lungo Termine) o da trasformare in 6 (Fuori dagli Schemi). */
   choosingDie: 'aside' | 'boost' | null;
   /** 'tiro': Riff e assorbimento; 'spesa': successi e shock da spendere. */
@@ -44,13 +46,14 @@ export class PendingStore {
   private readonly items = new Map<string, PendingProva>();
   private counter = 0;
 
-  add(p: Omit<PendingProva, 'id' | 'createdAt' | 'choosingWound' | 'choosingDie' | 'phase' | 'spend' | 'solo'>): PendingProva {
+  add(p: Omit<PendingProva, 'id' | 'createdAt' | 'choosingWound' | 'choosingBet' | 'choosingDie' | 'phase' | 'spend' | 'solo'>): PendingProva {
     this.sweep();
     const id = `${Date.now().toString(36)}${(this.counter++).toString(36)}`;
     const item: PendingProva = {
       ...p,
       id,
       choosingWound: false,
+      choosingBet: false,
       choosingDie: null,
       phase: 'tiro',
       solo: null,

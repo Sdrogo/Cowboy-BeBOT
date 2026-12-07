@@ -31,6 +31,8 @@ export interface ProvaInput {
   groove: GrooveId | null;
   /** Le Cartucce di "farsi coinvolgere" sono pagate con Ritmo invece di segnarle (Personale, Filler, Climax 2). */
   ritmoInstead?: boolean;
+  /** Scommettere (p. 21): tratto puntato per ritirare la Prova con un dado in più. */
+  bet?: string;
 }
 
 export interface PoolPart {
@@ -112,6 +114,7 @@ export function buildPool(input: ProvaInput): PoolPart[] {
     });
   }
   if (input.modifier !== 0) parts.push({ label: 'modificatore', dice: input.modifier });
+  if (input.bet) parts.push({ label: `scommessa: ${input.bet}`, dice: 1 });
   return parts;
 }
 
@@ -322,4 +325,29 @@ export function absorb(result: ProvaResult, absorption: Absorption): ProvaResult
     pushed: result.pushed,
     absorbed: [...result.absorbed, absorption],
   });
+}
+
+
+// --- Scommettere ---
+
+/**
+ * Scommettere: si ignora il tiro e si tira di nuovo con un dado in più. Si può
+ * fare una volta per Prova, subito dopo il tiro (prima di spingersi, assorbire
+ * o usare i Groove che modificano i dadi).
+ */
+export function canBet(result: ProvaResult): boolean {
+  if (result.input.bet) return false;
+  if (!untouched(result)) return false;
+  return !result.dice.some((d) => d.aside || d.fromPlan || d.boosted || d.retry !== undefined);
+}
+
+/** Nuovo tiro con un dado in più per il tratto puntato; il vecchio risultato è ignorato. */
+export function placeBet(result: ProvaResult, trait: string, rng: Rng = Math.random): ProvaResult {
+  if (!canBet(result)) return result;
+  return rollProva({ ...result.input, bet: trait }, rng);
+}
+
+/** Con la scommessa servono entrambi i successi dei dadi: Difficoltà battuta e almeno due 6. */
+export function betLost(result: ProvaResult): boolean {
+  return Boolean(result.input.bet) && result.diceSuccesses < 2;
 }
