@@ -18,6 +18,9 @@ import {
   markKept,
   poolSize,
   push,
+  canBet,
+  placeBet,
+  betLost,
   rollDice,
   type ProvaInput,
 } from './prova.js';
@@ -255,5 +258,32 @@ describe('Aggiustatutto', () => {
   it('serve il Groove e lo Svantaggio', () => {
     expect(canRetry(withDiscard(agg({ groove: null })))).toBe(false);
     expect(canRetry(evaluate(agg({ disadvantage: false }), kept(2, 3)))).toBe(false);
+  });
+});
+
+describe('Scommettere', () => {
+  it('ritira la Prova con un dado in più e ignora il vecchio tiro', () => {
+    const old = evaluate(base({ turn: 2 }), kept(1, 1));
+    expect(canBet(old)).toBe(true);
+    const r = placeBet(old, 'Pistolero', () => 0.99);
+    expect(r.dice).toHaveLength(3);
+    expect(r.pool.at(-1)).toMatchObject({ dice: 1 });
+    expect(r.sixes).toBe(3);
+    expect(betLost(r)).toBe(false);
+  });
+
+  it('senza entrambi i successi il tratto si perde', () => {
+    const r = placeBet(evaluate(base(), kept(1, 1)), 'Pistolero', () => 0);
+    expect(betLost(r)).toBe(true);
+    const noSixes = placeBet(evaluate(base({ difficulty: 1 }), kept(1, 1)), 'Pistolero', () => 0.5);
+    expect(noSixes.beatDifficulty).toBe(true);
+    expect(betLost(noSixes)).toBe(true);
+  });
+
+  it('una volta sola e non dopo aver spinto o assorbito', () => {
+    const r = placeBet(evaluate(base(), kept(1, 1)), 'X', () => 0.5);
+    expect(canBet(r)).toBe(false);
+    expect(canBet(push(evaluate(base(), kept(1, 1))))).toBe(false);
+    expect(canBet(absorb(evaluate(base(), kept(1, 1)), { kind: 'cartuccia' }))).toBe(false);
   });
 });
