@@ -144,7 +144,8 @@ export function formFor(area: AreaName, action: string, ctx: Context, userId: st
         text('obiettivo', 'Orologio obiettivo (nome)', { maxLength: 60, placeholder: 'Lascia vuoto per non crearlo' }),
         text('minaccia', 'Orologio minaccia (nome)', { maxLength: 60, placeholder: 'Lascia vuoto per non crearla' }),
         select('calibro', 'Sezioni degli orologi (default: 4, 6, 8 per svolta)', CLOCK_SIZES.map((n) => ({ label: `${n} sezioni`, value: String(n) })), { as: 'int' }),
-        select('approccio', 'Approccio degli orologi (default il Genere)', approaches),
+        select('approccio-obiettivo', 'Approccio obiettivo (default il Genere)', approaches),
+        select('approccio-minaccia', 'Approccio minaccia (default il Genere)', approaches),
       ];
     case 'partita:difficolta':
       return [

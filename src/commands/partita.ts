@@ -206,12 +206,15 @@ export async function handlePartita(i: Interactive, ctx: Context, sub: string, a
         { kind: 'minaccia' as const, name: a.str('minaccia') },
       ].filter((c): c is { kind: 'obiettivo' | 'minaccia'; name: string } => !!c.name?.trim());
       const reply = (content: string) => i.reply({ content, flags: MessageFlags.Ephemeral });
-      let approach: string | null = null;
+      const approachOf = new Map<string, Approach>();
       if (wanted.length) {
         if (g.bigShotId && g.bigShotId !== i.user.id) return void (await reply('Gli orologi li crea il Big Shot (p. 23).'));
-        approach = a.str('approccio') ?? g.genre;
-        if (!approach || !isApproach(approach)) {
-          return void (await reply('Per creare gli orologi serve un Approccio: indicalo, oppure imposta prima il Genere della Session.'));
+        for (const c of wanted) {
+          const ap = a.str(`approccio-${c.kind}`) ?? g.genre;
+          if (!ap || !isApproach(ap)) {
+            return void (await reply(`Per l'orologio ${c.kind} serve un Approccio: indicalo, oppure imposta prima il Genere della Session.`));
+          }
+          approachOf.set(c.kind, ap);
         }
         if (wanted.length === 2 && wanted[0]!.name.trim().toLowerCase() === wanted[1]!.name.trim().toLowerCase()) {
           return void (await reply('Obiettivo e minaccia devono avere nomi diversi.'));
@@ -224,7 +227,7 @@ export async function handlePartita(i: Interactive, ctx: Context, sub: string, a
         ctx.clocks.create(i.channelId, {
           name: c.name,
           size: a.int('calibro') ?? CLOCK_SIZES[n - 1]!,
-          approach: approach as Approach,
+          approach: approachOf.get(c.kind)!,
           kind: c.kind,
         }),
       );
